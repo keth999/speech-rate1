@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>中英西语速计算器 Speech Rate Analyzer</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f9fafb;
+      color: #333;
+      margin: 0;
+      padding: 0;
+    }
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    h1 {
+      text-align: center;
+      font-size: 1.8rem;
+      margin-bottom: 10px;
+    }
+    .card {
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.05);
+      margin-bottom: 20px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 120px;
+      padding: 10px;
+      font-size: 1rem;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      resize: vertical;
+    }
+    select, input[type=file], button {
+      padding: 10px;
+      font-size: 1rem;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      margin-top: 10px;
+      margin-bottom: 10px;
+      width: 100%;
+    }
+    button {
+      background: #007bff;
+      color: white;
+      cursor: pointer;
+      border: none;
+    }
+    button:hover {
+      background: #0056b3;
+    }
+    .result {
+      font-size: 1.2rem;
+      margin-top: 10px;
+      font-weight: bold;
+    }
+    .note {
+      font-size: 0.9rem;
+      color: #666;
+      margin-top: 5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🗣️ 中英西语速计算器 Speech Rate Analyzer</h1>
+    <div class="card">
+      <label>① 上传视频/音频文件 (MP4 / MP3 / WAV)</label>
+      <input type="file" id="fileInput" accept="audio/*,video/*">
+      <div id="durationDisplay">⏳ 时长：--:--</div>
+    </div>
+
+    <div class="card">
+      <label>② 粘贴或输入转写文本</label>
+      <textarea id="transcript" placeholder="这里粘贴你视频对应的文本，可以是中文、英文或西班牙语"></textarea>
+
+      <label>③ 选择语言（自动或手动）</label>
+      <select id="language">
+        <option value="auto">自动检测</option>
+        <option value="zh">中文</option>
+        <option value="en">English</option>
+        <option value="es">Español</option>
+      </select>
+
+      <button id="calcBtn">计算语速</button>
+
+      <div class="result" id="result"></div>
+      <div class="note" id="note"></div>
+    </div>
+
+    <div class="card">
+      <h3>📖 使用说明</h3>
+      <ol>
+        <li>上传 MP4/MP3/WAV 文件，系统会自动读取时长。</li>
+        <li>粘贴对应的中/英/西文本。</li>
+        <li>选择语言 → 点击“计算语速”。</li>
+        <li>中文计算 CPM（汉字/分钟），英文/西班牙语计算 WPM（词/分钟）。</li>
+      </ol>
+      <p class="note">说明：不同语言的“词”定义不同；结果适合教学/播客参考节奏。</p>
+    </div>
+  </div>
+
+<script>
+  const fileInput = document.getElementById('fileInput');
+  const durationDisplay = document.getElementById('durationDisplay');
+  const transcriptArea = document.getElementById('transcript');
+  const langSelect = document.getElementById('language');
+  const resultEl = document.getElementById('result');
+  const noteEl = document.getElementById('note');
+  let mediaDuration = 0;
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const audio = document.createElement('audio');
+    audio.preload = 'metadata';
+    audio.src = url;
+    audio.onloadedmetadata = () => {
+      mediaDuration = audio.duration;
+      durationDisplay.textContent = '⏳ 时长：' + formatDuration(mediaDuration);
+      URL.revokeObjectURL(url);
+    };
+  });
+
+  document.getElementById('calcBtn').addEventListener('click', () => {
+    if (!mediaDuration || mediaDuration <= 0) {
+      noteEl.textContent = '⚠️ 请先上传包含音轨的视频或音频';
+      return;
+    }
+    const minutes = mediaDuration / 60;
+    const text = transcriptArea.value.trim();
+    if (!text) {
+      noteEl.textContent = '⚠️ 请粘贴或输入转写文本';
+      return;
+    }
+
+    let lang = langSelect.value;
+    if (lang === 'auto') {
+      lang = /[\u4e00-\u9fff]/.test(text) ? 'zh' : 'latin';
+    }
+
+    let wpm = null;
+    let cpm = null;
+
+    if (lang === 'zh') {
+      const cjkCount = (text.match(/[\u4e00-\u9fff]/g) || []).length;
+      cpm = cjkCount / minutes;
+      wpm = cpm / 1.5;
+      resultEl.textContent = `语速：${cpm.toFixed(0)} CPM（≈ ${wpm.toFixed(0)} WPM）`;
+      noteEl.textContent = advice(cpm, 'zh');
+    } else {
+      const words = (text.match(/[A-Za-zÀ-ÿ]+(?:'[A-Za-zÀ-ÿ]+)?/g) || []).length;
+      wpm = words / minutes;
+      resultEl.textContent = `语速：${wpm.toFixed(0)} WPM`;
+      noteEl.textContent = advice(wpm, 'latin');
+    }
+  });
+
+  function formatDuration(sec) {
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${s.toString().padStart(2,'0')}`;
+  }
+
+  function advice(val, type) {
+    if (type === 'zh') {
+      if (val < 250) return '语速偏慢，适合低年级或启蒙';
+      if (val <= 400) return '语速适中，适合课堂教学';
+      return '语速偏快，可适当留白和停顿';
+    } else {
+      if (val < 110) return '语速偏慢，适合启蒙或强调清晰度';
+      if (val <= 160) return '语速适中，适合教学与播客';
+      return '语速偏快，建议在关键信息处放慢';
+    }
+  }
+</script>
+</body>
+</html>
